@@ -408,3 +408,72 @@ class DatabaseManager:
             })
         summary.sort(key=lambda x: x["Total XP"], reverse=True)
         return summary
+
+    def get_all_users(self) -> List[Dict[str, Any]]:
+        """Returns all registered users (students, faculty, admins) for Admin management."""
+        if self.client:
+            try:
+                res = self.client.table("ep26205_users").select("username,full_name,email,role,prn_or_id,xp,created_at").order("created_at", desc=True).execute()
+                return res.data or []
+            except Exception:
+                return []
+        conn = sqlite3.connect(self.sqlite_path)
+        conn.row_factory = sqlite3.Row
+        rows = [dict(r) for r in conn.execute(
+            "SELECT username, full_name, email, role, prn_or_id, xp, created_at FROM ep26205_users ORDER BY id DESC"
+        ).fetchall()]
+        conn.close()
+        return rows
+
+    def update_user_role(self, username: str, new_role: str) -> Tuple[bool, str]:
+        uname = username.strip().lower()
+        if uname == "admin":
+            return False, "Cannot change the role of the primary 'admin' account."
+        if new_role not in ("student", "faculty", "admin"):
+            return False, "Invalid role specified."
+        if self.client:
+            try:
+                self.client.table("ep26205_users").update({"role": new_role}).eq("username", uname).execute()
+                return True, f"Updated role for '@{uname}' to '{new_role}'."
+            except Exception as e:
+                return False, f"Database error: {e}"
+        conn = sqlite3.connect(self.sqlite_path)
+        conn.execute("UPDATE ep26205_users SET role = ? WHERE username = ?", (new_role, uname))
+        conn.commit()
+        conn.close()
+        return True, f"Updated role for '@{uname}' to '{new_role}'."
+
+    def reset_user_password(self, username: str, new_password: str) -> Tuple[bool, str]:
+        uname = username.strip().lower()
+        if len(new_password) < 4:
+            return False, "New password must be at least 4 characters."
+        pw_hash = hash_password(new_password)
+        if self.client:
+            try:
+                self.client.table("ep26205_users").update({"password_hash": pw_hash}).eq("username", uname).execute()
+                return True, f"Password reset successfully for '@{uname}'."
+            except Exception as e:
+                return False, f"Database error: {e}"
+        conn = sqlite3.connect(self.sqlite_path)
+        conn.execute("UPDATE ep26205_users SET password_hash = ? WHERE username = ?", (pw_hash, uname))
+        conn.commit()
+        conn.close()
+        return True, f"Password reset successfully for '@{uname}'."
+
+    def delete_user(self, username: str) -> Tuple[bool, str]:
+        uname = username.strip().lower()
+        if uname == "admin":
+            return False, "Cannot delete the primary 'admin' account."
+        if self.client:
+            try:
+                self.client.table("ep26205_users").delete().eq("username", uname).execute()
+                return True, f"Deleted user '@{uname}' and associated progress."
+            except Exception as e:
+                return False, f"Database error: {e}"
+        conn = sqlite3.connect(self.sqlite_path)
+        conn.execute("DELETE FROM ep26205_lab_logs WHERE username = ?", (uname,))
+        conn.execute("DELETE FROM ep26205_progress WHERE username = ?", (uname,))
+        conn.execute("DELETE FROM ep26205_users WHERE username = ?", (uname,))
+        conn.commit()
+        conn.close()
+        return True, f"Deleted user '@{uname}' and associated progress."
