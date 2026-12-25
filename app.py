@@ -42,8 +42,10 @@ st.markdown(
     html, body, [class*="css"] {
         font-family: 'Inter', sans-serif;
     }
+    /* Theme-adaptive surface (works cleanly in both Light & Dark themes) */
     .stApp {
-        background-color: #F4F7FB;
+        background-color: var(--background-color);
+        color: var(--text-color);
     }
     /* Institutional Top Header */
     .sakec-header {
@@ -130,20 +132,31 @@ st.markdown(
         color: #E2E8F0;
     }
     .auth-card {
-        background: #FFFFFF;
+        background: var(--secondary-background-color);
+        color: var(--text-color);
         border-radius: 18px;
         padding: 1.8rem 1.8rem 1.4rem 1.8rem;
-        border: 1px solid #E2E8F0;
-        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.30);
+        box-shadow: 0 10px 30px rgba(15, 23, 42, 0.10);
     }
     /* Module & Info Cards */
     .pg-card {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
+        background: var(--secondary-background-color);
+        color: var(--text-color);
+        border: 1px solid rgba(148, 163, 184, 0.30);
         border-radius: 14px;
         padding: 1.25rem 1.4rem;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
         margin-bottom: 1rem;
+    }
+    .pg-card h4 {
+        color: var(--text-color) !important;
+    }
+    .pg-card p, .pg-card div {
+        color: var(--text-color);
+    }
+    .pg-card-muted {
+        opacity: 0.85;
     }
     .badge-pill {
         display: inline-block;
@@ -167,11 +180,11 @@ st.markdown(
     }
     .footer-bar {
         text-align: center;
-        color: #64748B;
+        color: var(--text-color); opacity: 0.72;
         font-size: 0.82rem;
         margin-top: 2rem;
         padding-top: 0.9rem;
-        border-top: 1px solid #E2E8F0;
+        border-top: 1px solid rgba(148, 163, 184, 0.30);
     }
 </style>
 """,
@@ -351,6 +364,8 @@ def render_sidebar(user: Dict):
         ]
         if user["role"] in ["faculty", "admin"]:
             nav_options.append("Faculty & Admin Analytics")
+        if user["role"] == "admin":
+            nav_options.append("Manage User Accounts")
 
         selected = st.radio("Navigation", nav_options, index=nav_options.index(st.session_state.active_page) if st.session_state.active_page in nav_options else 0)
         st.session_state.active_page = selected
@@ -422,10 +437,10 @@ def render_dashboard(user: Dict):
             st.markdown(
                 f"""
                 <div class="pg-card">
-                    <div style="font-size:0.78rem; font-weight:700; color:#0F766E; text-transform:uppercase;">{m['co_focus']}</div>
-                    <h4 style="margin:0.25rem 0 0.45rem 0; color:#0F172A;">{m['title']}</h4>
-                    <p style="font-size:0.87rem; color:#475569; margin-bottom:0.7rem;">{m['overview']}</p>
-                    <div style="font-size:0.82rem; color:#1E293B;">
+                    <div style="font-size:0.78rem; font-weight:700; color:#14B8A6; text-transform:uppercase;">{m['co_focus']}</div>
+                    <h4 style="margin:0.25rem 0 0.45rem 0; color:var(--text-color);">{m['title']}</h4>
+                    <p style="font-size:0.87rem; color:var(--text-color); opacity:0.85; margin-bottom:0.7rem;">{m['overview']}</p>
+                    <div style="font-size:0.82rem; color:var(--text-color);">
                         Theory: {'✅' if mp.get('theory_completed') else '⬜'} &nbsp;|&nbsp;
                         Scenario: {'✅' if mp.get('scenario_completed') else '⬜'} &nbsp;|&nbsp;
                         Mission: {'✅' if mp.get('lab_completed') else '⬜'} &nbsp;|&nbsp;
@@ -478,10 +493,10 @@ def render_module_page(module_id: str, user: Dict):
             st.markdown(
                 f"""
                 <div class="pg-card">
-                    <h4 style="margin-top:0; color:#1B365D;">🏭 {ex['title']}</h4>
+                    <h4 style="margin-top:0; color:var(--text-color);">🏭 {ex['title']}</h4>
                     <p><strong>Engineering Challenge:</strong> {ex['problem']}</p>
                     <p><strong>Cloud-Electronic Architecture:</strong> {ex['architecture']}</p>
-                    <p style="margin-bottom:0; color:#0F766E;"><strong>PG Takeaway:</strong> {ex['lesson']}</p>
+                    <p style="margin-bottom:0; color:#14B8A6;"><strong>PG Takeaway:</strong> {ex['lesson']}</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -674,6 +689,100 @@ def render_faculty_analytics():
     st.download_button("Export Cohort Progress Report (CSV)", data=csv_bytes, file_name="SAKEC_EP26205_FY_PG_Progress.csv", mime="text/csv", type="primary")
 
 
+
+def render_admin_user_management():
+    st.markdown("## Admin Console — Manage User Accounts")
+    st.caption("Create accounts, reset passwords, update roles, or remove users across FY PG Students, Faculty, and Admins.")
+
+    users = db.get_all_users()
+    if users:
+        df_u = pd.DataFrame(users)
+        cols_order = [c for c in ["username", "full_name", "role", "prn_or_id", "email", "xp"] if c in df_u.columns]
+        st.dataframe(
+            df_u[cols_order].rename(columns={
+                "username": "Username", "full_name": "Full Name", "role": "Role",
+                "prn_or_id": "PRN / ID", "email": "Email", "xp": "XP"
+            }),
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.info("No user accounts found.")
+
+    st.divider()
+    tab_add, tab_pwd, tab_role, tab_del = st.tabs([
+        "Add New User", "Reset Password", "Change Role", "Delete User"
+    ])
+
+    all_usernames = [u["username"] for u in users]
+
+    with tab_add:
+        with st.form("admin_add_user_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            with c1:
+                nu_name = st.text_input("Full Name", placeholder="e.g., Prof. Anita Deshmukh")
+                nu_user = st.text_input("Username", placeholder="lowercase username")
+                nu_role = st.selectbox("Role", ["student", "faculty", "admin"])
+            with c2:
+                nu_prn = st.text_input("PRN / Employee ID", placeholder="e.g., SAKEC-FAC-02")
+                nu_email = st.text_input("Email", placeholder="user@sakec.ac.in")
+                nu_pass = st.text_input("Initial Password", type="password", placeholder="Min 4 characters")
+            if st.form_submit_button("Create Account", type="primary"):
+                ok, msg = db.create_user(nu_user, nu_name, nu_email, nu_role, nu_prn, nu_pass)
+                if ok:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+    with tab_pwd:
+        if all_usernames:
+            with st.form("admin_reset_pw_form", clear_on_submit=True):
+                sel_u = st.selectbox("Select User", all_usernames, key="rst_u")
+                new_pw = st.text_input("New Password", type="password", placeholder="Min 4 characters")
+                if st.form_submit_button("Reset Password", type="primary"):
+                    ok, msg = db.reset_user_password(sel_u, new_pw)
+                    if ok:
+                        st.success(msg)
+                    else:
+                        st.error(msg)
+
+    with tab_role:
+        editable_users = [u for u in all_usernames if u != "admin"]
+        if editable_users:
+            with st.form("admin_role_form"):
+                sel_ru = st.selectbox("Select User", editable_users, key="role_u")
+                new_r = st.selectbox("Assign New Role", ["student", "faculty", "admin"])
+                if st.form_submit_button("Update Role", type="primary"):
+                    ok, msg = db.update_user_role(sel_ru, new_r)
+                    if ok:
+                        st.success(msg)
+                        st.rerun()
+                    else:
+                        st.error(msg)
+        else:
+            st.info("No other user accounts available to update.")
+
+    with tab_del:
+        deletable_users = [u for u in all_usernames if u != "admin"]
+        if deletable_users:
+            with st.form("admin_delete_form"):
+                sel_du = st.selectbox("Select User to Delete", deletable_users, key="del_u")
+                confirm_del = st.checkbox("I confirm permanently deleting this user and all their progress logs.")
+                if st.form_submit_button("Delete User Account", type="primary"):
+                    if not confirm_del:
+                        st.warning("Please check the confirmation box first.")
+                    else:
+                        ok, msg = db.delete_user(sel_du)
+                        if ok:
+                            st.success(msg)
+                            st.rerun()
+                        else:
+                            st.error(msg)
+        else:
+            st.info("No removable user accounts available.")
+
+
 # ==============================================================================
 # MAIN ROUTER
 # ==============================================================================
@@ -700,6 +809,8 @@ else:
         render_leaderboard()
     elif page == "Faculty & Admin Analytics":
         render_faculty_analytics()
+    elif page == "Manage User Accounts" and st.session_state.user["role"] == "admin":
+        render_admin_user_management()
 
     st.markdown(
         '<div class="footer-bar">Shah &amp; Anchor Kutchhi Engineering College (Autonomous), Mumbai &nbsp;|&nbsp; '
